@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { Chip } from "@heroui/react";
@@ -11,7 +11,7 @@ function formatBDT(amount) {
   return `৳${Number(amount || 0).toLocaleString("en-BD")}`;
 }
 
-export default function ListingDetailPage() {
+function ListingDetailContent() {
   const { id } = useParams();
   const router = useRouter();
 
@@ -143,7 +143,10 @@ export default function ListingDetailPage() {
                 <ShieldCheck className="h-4 w-4" /> Seller Info
               </p>
               <p className="text-sm font-semibold text-[#14211d]">
-                {listing.seller?.shopName || listing.seller?.name || listing.sellerName || "Verified Seller"}
+                {listing.seller?.shopName ||
+                  listing.seller?.name ||
+                  listing.sellerName ||
+                  "Verified Seller"}
               </p>
             </div>
           </div>
@@ -167,5 +170,19 @@ export default function ListingDetailPage() {
         </div>
       </div>
     </div>
+  );
+}
+
+export default function ListingDetailPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-6xl px-4 py-12 text-sm text-[#52605b]">
+          Loading listing details...
+        </div>
+      }
+    >
+      <ListingDetailContent />
+    </Suspense>
   );
 }
