@@ -56,6 +56,22 @@ export function setAuthSession(token, user) {
   if (user) localStorage.setItem("bechedaw_user", JSON.stringify(user));
 }
 
+
+export async function apiFetchFallback(paths, options = {}) {
+  let lastError;
+  for (const path of paths) {
+    try {
+      return await apiFetch(path, options);
+    } catch (err) {
+      lastError = err;
+      if (err?.status && err.status !== 404) {
+        throw err;
+      }
+    }
+  }
+  throw lastError;
+}
+
 export function getDashboardRoute(user) {
   if (!user) return "/login";
   if (user.role === "admin") return "/dashboard/admin";
