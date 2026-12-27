@@ -2,6 +2,16 @@ import { GoogleGenAI } from "@google/genai";
 import { NextResponse } from "next/server";
 import { WEBSITE_CONTEXT } from "@/lib/ai/website-context";
 
+const SYSTEM_INSTRUCTION = `
+  You are the official assistant of Bechedaw.com.
+  Answer strictly from the website context below.
+  If unsure, say you do not know and refer to support@bechedaw.com.
+  Reply in Bangla when the user writes in Bangla.
+
+  WEBSITE CONTEXT:
+  ${WEBSITE_CONTEXT}
+`;
+
 export async function POST(request) {
   try {
     if (process.env.CHATBOT_REQUIRE_AUTH === "true") {
@@ -14,7 +24,16 @@ export async function POST(request) {
       }
     }
 
-    const body = await request.json();
+    let body;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid JSON request body." },
+        { status: 400 }
+      );
+    }
+
     const messages = Array.isArray(body?.messages)
       ? body.messages
           .filter(
@@ -36,7 +55,7 @@ export async function POST(request) {
       );
     }
 
-    const apiKey = process.env.GEMINI_API_KEY;
+    const apiKey = process.env.GEMINI_API_KEY?.trim();
     if (!apiKey) {
       return NextResponse.json(
         { error: "GEMINI_API_KEY is missing" },
@@ -46,36 +65,61 @@ export async function POST(request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const conversation = messages
-      .map((m) => `${m.role === "assistant" ? "Assistant" : "Visitor"}: ${m.content}`)
+      .map(
+        (m) =>
+          `${m.role === "assistant" ? "Assistant" : "Visitor"}: ${m.content}`
+      )
       .join("\n\n");
 
-    const result = await ai.interactions.create({
-      model: process.env.GEMINI_MODEL || "gemini-2.5-flash",
-      system_instruction: `
-        You are the official assistant of Bechedaw.com.
-        Answer strictly from the website context below.
-        If unsure, say you do not know and refer to support@bechedaw.com.
-        Reply in Bangla when the user writes in Bangla.
+    const candidates = [
+      process.env.GEMINI_MODEL?.trim(),
+      "gemini-3.5-flash-lite",
+      "gemini-3.8-flash",
+    ].filter(Boolean);
 
-        WEBSITE CONTEXT:
-        ${WEBSITE_CONTEXT}
-      `,
-      input: conversation,
-      store: false,
-      generation_config: {
-        max_output_tokens: 700,
-        thinking_level: "low",
-      },
-    });
+    let response;
+    let lastError;
+
+    for (const model of [...new Set(candidates)]) {
+      try {
+        response = await ai.models.generateContent({
+          model,
+          contents: conversation,
+          config: {
+            systemInstruction: SYSTEM_INSTRUCTION,
+            maxOutputTokens: 700,
+          },
+        });
+        break;
+      } catch (err) {
+        lastError = err;
+      }
+    }
+
+    if (!response) {
+      throw lastError;
+    }
 
     return NextResponse.json({
-      reply: result.output_text || "দুঃখিত, এই মুহূর্তে উত্তর তৈরি করা যাচ্ছে না।",
+      reply: response.text || "দুঃখিত, এই মুহূর্তে উত্তর তৈরি করা যাচ্ছে না।",
     });
   } catch (error) {
     console.error("Chat API error:", error);
+    const status =
+      error?.status === 401 || error?.status === 403 || error?.status === 429
+        ? error.status
+        : 500;
+    const detail =
+      process.env.NODE_ENV !== "production"
+        ? error?.message || "Unknown error"
+        : undefined;
+
     return NextResponse.json(
-      { error: "দুঃখিত, এখন উত্তর তৈরি করা যাচ্ছে না।" },
-      { status: 500 }
+      {
+        error: "দুঃখিত, এখন উত্তর তৈরি করা যাচ্ছে না।",
+        ...(detail ? { detail } : {}),
+      },
+      { status }
     );
   }
 }
