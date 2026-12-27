@@ -1,11 +1,5 @@
-import React from 'react';
+import HomeClient from "@/components/HomeClient";
 
-const HiomePage = () => {
-  return (
-    <div>
-      <h2>Welcome to the Home Page</h2>
-    </div>
-  );
-};
-
-export default HiomePage;
+export default function HomePage() {
+  return <HomeClient />;
+}

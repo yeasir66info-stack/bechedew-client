@@ -1,0 +1,68 @@
+const API_BASE =
+  process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
+
+export function getAuthToken() {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem("bechedaw_token");
+}
+
+export function getStoredUser() {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = localStorage.getItem("bechedaw_user");
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function clearAuthSession() {
+  if (typeof window === "undefined") return;
+  localStorage.removeItem("bechedaw_token");
+  localStorage.removeItem("bechedaw_user");
+}
+
+export async function apiFetch(path, options = {}) {
+  const token = getAuthToken();
+  const headers = {
+    "Content-Type": "application/json",
+    ...(options.headers || {}),
+  };
+
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers,
+    cache: options.cache ?? "no-store",
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    const error = new Error(data?.message || `Request failed (${res.status})`);
+    error.status = res.status;
+    throw error;
+  }
+  return data;
+}
+
+
+export function setAuthSession(token, user) {
+  if (typeof window === "undefined") 
+    return;
+  if (token) localStorage.setItem("bechedaw_token", token);
+  if (user) localStorage.setItem("bechedaw_user", JSON.stringify(user));
+}
+
+export function getDashboardRoute(user) {
+  if (!user) return "/login";
+  if (user.role === "admin") return "/dashboard/admin";
+  if (user.role === "seller") {
+    return user.sellerStatus === "approved"
+      ? "/dashboard/seller"
+      : "/dashboard/user/become-seller";
+  }
+  return "/dashboard/user";
+}
