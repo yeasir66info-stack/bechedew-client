@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -31,7 +31,7 @@ const NAV_LINKS = [
   { label: "Contact", href: "/contact" },
 ];
 
-export default function AppNavbar() {
+function NavbarContent() {
   const pathname = usePathname();
   const router = useRouter();
   const menuRef = useRef(null);
@@ -362,5 +362,13 @@ export default function AppNavbar() {
         </div>
       )}
     </header>
+  );
+}
+
+export default function AppNavbar() {
+  return (
+    <Suspense fallback={<div className="h-16 border-b border-[#e5e2dc] bg-[#faf8f5]/95" />}>
+      <NavbarContent />
+    </Suspense>
   );
 }
