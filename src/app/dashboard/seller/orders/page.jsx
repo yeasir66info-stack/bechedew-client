@@ -14,20 +14,28 @@ const STATUS_STYLES = {
   cancelled: "bg-rose-100 text-rose-800",
 };
 
+const getAuthToken = () => {
+  if (typeof window === "undefined") return null;
+  return (
+    localStorage.getItem("token") ||
+    localStorage.getItem("bechedaw_token") ||
+    localStorage.getItem("accessToken") ||
+    null
+  );
+};
+
 export default function SellerOrdersPage() {
   const [orders, setOrders] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [notice, setNotice] = useState("");
   const [filter, setFilter] = useState("all");
+  const [updatingId, setUpdatingId] = useState("");
 
   useEffect(() => {
     const fetchSellerOrders = async () => {
       try {
-        const token =
-          typeof window !== "undefined"
-            ? localStorage.getItem("token") ||
-              localStorage.getItem("bechedaw_token")
-            : null;
+        const token = getAuthToken();
 
         if (!token) {
           setError("Please log in as a seller to view incoming orders.");
@@ -37,6 +45,7 @@ export default function SellerOrdersPage() {
 
         const res = await fetch(`${API_BASE}/orders/seller`, {
           headers: { Authorization: `Bearer ${token}` },
+          credentials: "include",
         });
 
         const data = await res.json();
@@ -55,6 +64,44 @@ export default function SellerOrdersPage() {
     fetchSellerOrders();
   }, []);
 
+  const handleStatusUpdate = async (orderId, nextStatus) => {
+    const token = getAuthToken();
+    if (!token) {
+      setError("Session expired. Please log in again.");
+      return;
+    }
+
+    setUpdatingId(orderId);
+    setError("");
+    setNotice("");
+
+    try {
+      const res = await fetch(`${API_BASE}/orders/${orderId}/status`, {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        credentials: "include",
+        body: JSON.stringify({ status: nextStatus }),
+      });
+
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data?.message || "Failed to update order status.");
+      }
+
+      setOrders((prev) =>
+        prev.map((order) => (order._id === orderId ? data.order : order))
+      );
+      setNotice(`Order marked as ${nextStatus}.`);
+    } catch (err) {
+      setError(err.message || "Failed to update order status.");
+    } finally {
+      setUpdatingId("");
+    }
+  };
+
   const filteredOrders =
     filter === "all"
       ? orders
@@ -64,7 +111,10 @@ export default function SellerOrdersPage() {
 
   const totalRevenue = orders
     .filter((o) => (o.status || "").toLowerCase() !== "cancelled")
-    .reduce((sum, o) => sum + Number(o.totalAmount ?? o.amount ?? o.price ?? 0), 0);
+    .reduce(
+      (sum, o) => sum + Number(o.totalAmount ?? o.amount ?? o.price ?? 0),
+      0
+    );
 
   if (loading) {
     return (
@@ -125,22 +175,34 @@ export default function SellerOrdersPage() {
 
       {/* Filter Tabs */}
       <div className="flex flex-wrap gap-2">
-        {["all", "pending", "confirmed", "shipped", "delivered", "cancelled"].map(
-          (status) => (
-            <button
-              key={status}
-              onClick={() => setFilter(status)}
-              className={`rounded-full px-3.5 py-1.5 text-xs font-medium capitalize transition ${
-                filter === status
-                  ? "bg-blue-600 text-white"
-                  : "bg-gray-100 text-gray-700 hover:bg-gray-200"
-              }`}
-            >
-              {status}
-            </button>
-          )
-        )}
+        {[
+          "all",
+          "pending",
+          "confirmed",
+          "shipped",
+          "delivered",
+          "cancelled",
+        ].map((status) => (
+          <button
+            key={status}
+            type="button"
+            onClick={() => setFilter(status)}
+            className={`rounded-full px-3.5 py-1.5 text-xs font-medium capitalize transition ${
+              filter === status
+                ? "bg-blue-600 text-white"
+                : "bg-gray-100 text-gray-700 hover:bg-gray-200"
+            }`}
+          >
+            {status}
+          </button>
+        ))}
       </div>
+
+      {notice && (
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50 p-4 text-sm text-emerald-700">
+          {notice}
+        </div>
+      )}
 
       {error && (
         <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 text-sm text-rose-700">
@@ -162,6 +224,7 @@ export default function SellerOrdersPage() {
             const status = (order.status || "pending").toLowerCase();
             const badgeClass =
               STATUS_STYLES[status] || "bg-gray-100 text-gray-700";
+            const isUpdating = updatingId === order._id;
 
             return (
               <div
@@ -192,6 +255,59 @@ export default function SellerOrdersPage() {
                       {order.buyerId?.name || order.buyerId?.email || "Customer"}
                     </p>
                   )}
+
+                  <div className="pt-2 flex flex-wrap gap-2">
+                    {status === "pending" && (
+                      <>
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() =>
+                            handleStatusUpdate(order._id, "confirmed")
+                          }
+                          className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-emerald-700 disabled:opacity-50"
+                        >
+                          {isUpdating ? "Updating..." : "Confirm"}
+                        </button>
+                        <button
+                          type="button"
+                          disabled={isUpdating}
+                          onClick={() =>
+                            handleStatusUpdate(order._id, "cancelled")
+                          }
+                          className="rounded-lg border border-rose-300 px-3 py-1.5 text-xs font-medium text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                        >
+                          Cancel
+                        </button>
+                      </>
+                    )}
+
+                    {status === "confirmed" && (
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() =>
+                          handleStatusUpdate(order._id, "shipped")
+                        }
+                        className="rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white hover:bg-blue-700 disabled:opacity-50"
+                      >
+                        {isUpdating ? "Updating..." : "Mark Shipped"}
+                      </button>
+                    )}
+
+                    {status === "shipped" && (
+                      <button
+                        type="button"
+                        disabled={isUpdating}
+                        onClick={() =>
+                          handleStatusUpdate(order._id, "delivered")
+                        }
+                        className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                      >
+                        {isUpdating ? "Updating..." : "Mark Delivered"}
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 <div className="text-left md:text-right">

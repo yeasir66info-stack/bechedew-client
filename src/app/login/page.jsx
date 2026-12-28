@@ -24,15 +24,20 @@ export default function LoginPage() {
         body: JSON.stringify({ email: email.trim(), password }),
       });
 
-      const token = data?.token || data?.accessToken || "";
-      const user = data?.user || data?.data?.user || data;
+      const token =
+        data?.token ||
+        data?.accessToken ||
+        data?.data?.token ||
+        data?.data?.accessToken ||
+        "";
+      const user = data?.user || data?.data?.user || null;
 
       if (!user || (!user.role && !token)) {
         throw new Error("Invalid login response from server.");
       }
 
       setAuthSession(token, user);
-      router.push(getDashboardRoute(user));
+      router.replace(getDashboardRoute(user));
       router.refresh();
     } catch (err) {
       setError(err.message || "Could not sign in. Check your credentials.");
@@ -107,7 +112,10 @@ export default function LoginPage() {
 
         <p className="text-center text-sm text-[#52605b]">
           New to Bechedaw.com?{" "}
-          <Link href="/register" className="font-semibold text-[#0f766e] hover:underline">
+          <Link
+            href="/register"
+            className="font-semibold text-[#0f766e] hover:underline"
+          >
             Create an account
           </Link>
         </p>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
@@ -21,6 +21,8 @@ import {
   getStoredUser,
 } from "@/lib/api";
 
+const AUTH_EVENT = "bechedaw-auth-changed";
+
 const NAV_LINKS = [
   { label: "Home", href: "/" },
   { label: "Browse Listings", href: "/listings" },
@@ -39,11 +41,24 @@ export default function AppNavbar() {
   const [isMenuOpen, setIsMenuOpen] = useState(false);
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
 
-  useEffect(() => {
+  const syncUser = useCallback(() => {
     setUser(getStoredUser());
+  }, []);
+
+  useEffect(() => {
+    syncUser();
     setIsDropdownOpen(false);
     setIsMenuOpen(false);
-  }, [pathname]);
+  }, [pathname, syncUser]);
+
+  useEffect(() => {
+    window.addEventListener("storage", syncUser);
+    window.addEventListener(AUTH_EVENT, syncUser);
+    return () => {
+      window.removeEventListener("storage", syncUser);
+      window.removeEventListener(AUTH_EVENT, syncUser);
+    };
+  }, [syncUser]);
 
   useEffect(() => {
     function handleOutsideClick(e) {
@@ -69,18 +84,20 @@ export default function AppNavbar() {
     setUser(null);
     setIsDropdownOpen(false);
     setIsMenuOpen(false);
-    router.push("/login");
+    router.replace("/login");
+    router.refresh();
   };
 
   const dashboardHref = getDashboardRoute(user);
+  const normalizedRole = String(user?.role || "user").toLowerCase().trim();
   const isApprovedSeller =
-    user?.role === "seller" && user?.sellerStatus === "approved";
+    normalizedRole === "seller" && user?.sellerStatus === "approved";
 
-  const roleLabel = (user?.role || "user").toUpperCase();
+  const roleLabel = normalizedRole.toUpperCase();
   const roleBadgeClass =
-    user?.role === "admin"
+    normalizedRole === "admin"
       ? "bg-purple-100 text-purple-700"
-      : user?.role === "seller"
+      : normalizedRole === "seller"
       ? "bg-amber-100 text-amber-800"
       : "bg-[#0f766e]/10 text-[#0f766e]";
 
@@ -197,7 +214,6 @@ export default function AppNavbar() {
 
               {isDropdownOpen && (
                 <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#e5e2dc] bg-white p-1.5 shadow-lg">
-                  {/* Account & Role Header */}
                   <div className="mb-1 border-b border-[#e5e2dc] px-3 py-2.5">
                     <p className="truncate text-sm font-semibold text-[#14211d]">
                       {user.name || "Account"}
@@ -234,19 +250,19 @@ export default function AppNavbar() {
 
                   <Link
                     href={
-                      user.role === "seller"
+                      normalizedRole === "seller"
                         ? "/dashboard/seller/orders"
                         : "/dashboard/user/orders"
                     }
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#14211d] hover:bg-[#faf8f5]"
                   >
                     <ShoppingBag className="h-4 w-4 text-[#0f766e]" />
-                    {user.role === "seller" ? "Seller Orders" : "My Orders"}
+                    {normalizedRole === "seller" ? "Seller Orders" : "My Orders"}
                   </Link>
 
                   <Link
                     href={
-                      user.role === "admin"
+                      normalizedRole === "admin"
                         ? "/dashboard/admin"
                         : "/dashboard/user/profile"
                     }

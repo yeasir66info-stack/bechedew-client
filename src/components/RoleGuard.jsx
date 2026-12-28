@@ -1,8 +1,10 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getAuthToken, getDashboardRoute, getStoredUser } from "@/lib/api";
+
+const AUTH_EVENT = "bechedaw-auth-changed";
 
 export default function RoleGuard({
   allowedRoles = [],
@@ -10,44 +12,96 @@ export default function RoleGuard({
   children,
 }) {
   const router = useRouter();
-  const [status, setStatus] = useState("checking"); // "checking" | "allowed" | "denied"
+  const routerRef = useRef(router);
+  routerRef.current = router;
+
+  const [status, setStatus] = useState("checking"); 
 
   const rolesKey = useMemo(
-    () => (Array.isArray(allowedRoles) ? allowedRoles.join(",") : ""),
+    () =>
+      Array.isArray(allowedRoles)
+        ? allowedRoles
+            .map((r) => String(r).toLowerCase().trim())
+            .filter(Boolean)
+            .join(",")
+        : "",
     [allowedRoles]
   );
 
   useEffect(() => {
-    const roles = rolesKey ? rolesKey.split(",").filter(Boolean) : [];
-    const token = getAuthToken();
-    const user = getStoredUser();
+    let active = true;
 
-    if (!token && !user) {
-      setStatus("denied");
-      router.replace("/login");
-      return;
-    }
+    const verify = () => {
+      if (typeof window === "undefined") return;
 
-    const effectiveRole = (user?.role || "user").toLowerCase();
+      const roles = rolesKey ? rolesKey.split(",").filter(Boolean) : [];
+      const token = getAuthToken();
+      const user = getStoredUser();
 
-    if (roles.length > 0 && !roles.includes(effectiveRole)) {
-      setStatus("denied");
-      router.replace(getDashboardRoute(user));
-      return;
-    }
+      if (!token && !user) {
+        if (active) setStatus("denied");
+        if (window.location.pathname !== "/login") {
+          routerRef.current.replace("/login");
+        }
+        return;
+      }
 
-    if (
-      requireApprovedSeller &&
-      effectiveRole === "seller" &&
-      user?.sellerStatus !== "approved"
-    ) {
-      setStatus("denied");
-      router.replace("/dashboard/user/become-seller");
-      return;
-    }
+      const effectiveRole = String(user?.role || "user").toLowerCase().trim();
 
-    setStatus("allowed");
-  }, [rolesKey, requireApprovedSeller, router]);
+      if (roles.length > 0 && !roles.includes(effectiveRole)) {
+        const target = getDashboardRoute(user) || "/";
+        if (active) setStatus("denied");
+        if (window.location.pathname !== target) {
+          routerRef.current.replace(target);
+        }
+        return;
+      }
+
+      if (
+        requireApprovedSeller &&
+        effectiveRole === "seller" &&
+        user?.sellerStatus !== "approved"
+      ) {
+        const target = "/dashboard/user/become-seller";
+        if (active) setStatus("denied");
+        if (window.location.pathname !== target) {
+          routerRef.current.replace(target);
+        }
+        return;
+      }
+
+      if (active) {
+        setStatus("allowed");
+      }
+    };
+
+    verify();
+
+    const safetyTimer = setTimeout(() => {
+      if (!active) return;
+      const user = getStoredUser();
+      const token = getAuthToken();
+      if (token || user) {
+        setStatus("allowed");
+      } else {
+        setStatus("denied");
+        if (window.location.pathname !== "/login") {
+          routerRef.current.replace("/login");
+        }
+      }
+    }, 1500);
+
+    const onAuthChange = () => verify();
+    window.addEventListener("storage", onAuthChange);
+    window.addEventListener(AUTH_EVENT, onAuthChange);
+
+    return () => {
+      active = false;
+      clearTimeout(safetyTimer);
+      window.removeEventListener("storage", onAuthChange);
+      window.removeEventListener(AUTH_EVENT, onAuthChange);
+    };
+  }, [rolesKey, requireApprovedSeller]);
 
   if (status !== "allowed") {
     return (

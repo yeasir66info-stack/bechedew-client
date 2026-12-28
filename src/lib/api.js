@@ -1,6 +1,14 @@
 const API_BASE =
   process.env.NEXT_PUBLIC_API_URL || "http://localhost:5000/api";
 
+const AUTH_EVENT = "bechedaw-auth-changed";
+
+function notifyAuthChange() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AUTH_EVENT));
+  }
+}
+
 export function getAuthToken() {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("bechedaw_token");
@@ -20,6 +28,14 @@ export function clearAuthSession() {
   if (typeof window === "undefined") return;
   localStorage.removeItem("bechedaw_token");
   localStorage.removeItem("bechedaw_user");
+  notifyAuthChange();
+}
+
+export function setAuthSession(token, user) {
+  if (typeof window === "undefined") return;
+  if (token) localStorage.setItem("bechedaw_token", token);
+  if (user) localStorage.setItem("bechedaw_user", JSON.stringify(user));
+  notifyAuthChange();
 }
 
 export async function apiFetch(path, options = {}) {
@@ -36,6 +52,7 @@ export async function apiFetch(path, options = {}) {
   const res = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers,
+    credentials: options.credentials ?? "include",
     cache: options.cache ?? "no-store",
   });
 
@@ -47,15 +64,6 @@ export async function apiFetch(path, options = {}) {
   }
   return data;
 }
-
-
-export function setAuthSession(token, user) {
-  if (typeof window === "undefined") 
-    return;
-  if (token) localStorage.setItem("bechedaw_token", token);
-  if (user) localStorage.setItem("bechedaw_user", JSON.stringify(user));
-}
-
 
 export async function apiFetchFallback(paths, options = {}) {
   let lastError;
@@ -74,8 +82,9 @@ export async function apiFetchFallback(paths, options = {}) {
 
 export function getDashboardRoute(user) {
   if (!user) return "/login";
-  if (user.role === "admin") return "/dashboard/admin";
-  if (user.role === "seller") {
+  const role = String(user.role || "").toLowerCase();
+  if (role === "admin") return "/dashboard/admin";
+  if (role === "seller") {
     return user.sellerStatus === "approved"
       ? "/dashboard/seller"
       : "/dashboard/user/become-seller";

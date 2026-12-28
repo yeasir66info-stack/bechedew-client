@@ -50,33 +50,42 @@ function RegisterForm() {
       });
 
       const token =
-        data?.token || data?.accessToken || data?.data?.token || "";
-      let user = data?.user || data?.data?.user || data?.data || data;
+        data?.token ||
+        data?.accessToken ||
+        data?.data?.token ||
+        data?.data?.accessToken ||
+        "";
 
-      // Normalize user object if backend returned flat fields
+      let user = data?.user || data?.data?.user || null;
+
       if (user && typeof user === "object") {
         user = {
           ...user,
-          role: user.role || (wantsSeller ? "seller" : "user"),
+          role: String(
+            user.role || (wantsSeller ? "seller" : "user")
+          )
+            .toLowerCase()
+            .trim(),
           sellerStatus:
             user.sellerStatus || (wantsSeller ? "pending" : "none"),
           shopName: user.shopName || (wantsSeller ? trimmedShopName : undefined),
         };
       }
 
-      if (token) {
+      if (token && user) {
         setAuthSession(token, user);
       }
 
-      // If backend ignored role during register and kept user as basic buyer,
-      // try submitting a seller application automatically.
-      if (wantsSeller && user?.role !== "seller") {
+      if (wantsSeller && user && user.role !== "seller") {
         try {
           const sellerRes = await apiFetchFallback(
             ["/users/become-seller", "/sellers/apply", "/auth/become-seller"],
             {
               method: "POST",
-              body: JSON.stringify({ shopName: trimmedShopName, phone: phone.trim() }),
+              body: JSON.stringify({
+                shopName: trimmedShopName,
+                phone: phone.trim(),
+              }),
             }
           );
 
@@ -84,7 +93,11 @@ function RegisterForm() {
             sellerRes?.user || sellerRes?.data?.user || sellerRes?.data;
 
           if (updatedUser && typeof updatedUser === "object") {
-            user = { ...user, ...updatedUser };
+            user = {
+              ...user,
+              ...updatedUser,
+              role: String(updatedUser.role || "seller").toLowerCase().trim(),
+            };
           } else {
             user = {
               ...user,
@@ -98,11 +111,10 @@ function RegisterForm() {
             setAuthSession(token, user);
           }
         } catch {
-          // Keep session and redirect to become-seller page so user can complete it
-          if (token) {
+          if (token && user) {
             setAuthSession(token, user);
           }
-          router.push("/dashboard/user/become-seller");
+          router.replace("/dashboard/user/become-seller");
           router.refresh();
           return;
         }
@@ -110,10 +122,11 @@ function RegisterForm() {
 
       if (user && (token || user.role)) {
         setAuthSession(token, user);
-        router.push(getDashboardRoute(user));
+        router.replace(getDashboardRoute(user));
         router.refresh();
       } else {
-        router.push("/login?registered=1");
+        router.replace("/login?registered=1");
+        router.refresh();
       }
     } catch (err) {
       setError(err.message || "Registration failed. Please try again.");
@@ -264,7 +277,13 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-lg px-4 py-16 text-sm text-[#52605b]">Loading...</div>}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-lg px-4 py-16 text-sm text-[#52605b]">
+          Loading...
+        </div>
+      }
+    >
       <RegisterForm />
     </Suspense>
   );

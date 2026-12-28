@@ -58,7 +58,7 @@ export default function SellerDashboardPage() {
             </Link>
 
             <Link
-              href="/dashboard/seller/listings/new"
+              href="/dashboard/seller/create-listing"
               className="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115e59]"
             >
               <Plus className="h-4 w-4" /> Create Listing
