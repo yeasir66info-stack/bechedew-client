@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Plus, Package } from "lucide-react";
+import { Plus, Package, ShoppingBag } from "lucide-react";
 import RoleGuard from "@/components/RoleGuard";
 import { apiFetch } from "@/lib/api";
 
@@ -49,12 +49,21 @@ export default function SellerDashboardPage() {
             <h1 className="text-3xl font-bold text-[#14211d]">My Listings</h1>
           </div>
 
-          <Link
-            href="/dashboard/seller/listings/new"
-            className="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115e59]"
-          >
-            <Plus className="h-4 w-4" /> Create Listing
-          </Link>
+          <div className="flex flex-wrap items-center gap-3">
+            <Link
+              href="/dashboard/seller/orders"
+              className="inline-flex items-center gap-2 rounded-full border border-[#e5e2dc] bg-white px-5 py-2.5 text-sm font-semibold text-[#14211d] hover:bg-[#f7f5f0]"
+            >
+              <ShoppingBag className="h-4 w-4 text-[#0f766e]" /> View Orders
+            </Link>
+
+            <Link
+              href="/dashboard/seller/listings/new"
+              className="inline-flex items-center gap-2 rounded-full bg-[#0f766e] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#115e59]"
+            >
+              <Plus className="h-4 w-4" /> Create Listing
+            </Link>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

@@ -4,7 +4,12 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ShieldCheck, ArrowRight } from "lucide-react";
-import { apiFetch, getDashboardRoute, setAuthSession } from "@/lib/api";
+import {
+  apiFetch,
+  apiFetchFallback,
+  getDashboardRoute,
+  setAuthSession,
+} from "@/lib/api";
 
 function RegisterForm() {
   const router = useRouter();
@@ -25,14 +30,18 @@ function RegisterForm() {
     setError("");
     setLoading(true);
 
+    const wantsSeller = accountType === "seller";
+    const trimmedShopName = shopName.trim();
+
     try {
       const payload = {
         name: name.trim(),
         email: email.trim(),
         phone: phone.trim(),
         password,
-        requestSeller: accountType === "seller",
-        shopName: accountType === "seller" ? shopName.trim() : undefined,
+        role: wantsSeller ? "seller" : "user",
+        requestSeller: wantsSeller,
+        shopName: wantsSeller ? trimmedShopName : undefined,
       };
 
       const data = await apiFetch("/auth/register", {
@@ -40,8 +49,64 @@ function RegisterForm() {
         body: JSON.stringify(payload),
       });
 
-      const token = data?.token || data?.accessToken || "";
-      const user = data?.user || data?.data?.user || data;
+      const token =
+        data?.token || data?.accessToken || data?.data?.token || "";
+      let user = data?.user || data?.data?.user || data?.data || data;
+
+      // Normalize user object if backend returned flat fields
+      if (user && typeof user === "object") {
+        user = {
+          ...user,
+          role: user.role || (wantsSeller ? "seller" : "user"),
+          sellerStatus:
+            user.sellerStatus || (wantsSeller ? "pending" : "none"),
+          shopName: user.shopName || (wantsSeller ? trimmedShopName : undefined),
+        };
+      }
+
+      if (token) {
+        setAuthSession(token, user);
+      }
+
+      // If backend ignored role during register and kept user as basic buyer,
+      // try submitting a seller application automatically.
+      if (wantsSeller && user?.role !== "seller") {
+        try {
+          const sellerRes = await apiFetchFallback(
+            ["/users/become-seller", "/sellers/apply", "/auth/become-seller"],
+            {
+              method: "POST",
+              body: JSON.stringify({ shopName: trimmedShopName, phone: phone.trim() }),
+            }
+          );
+
+          const updatedUser =
+            sellerRes?.user || sellerRes?.data?.user || sellerRes?.data;
+
+          if (updatedUser && typeof updatedUser === "object") {
+            user = { ...user, ...updatedUser };
+          } else {
+            user = {
+              ...user,
+              role: "seller",
+              sellerStatus: "pending",
+              shopName: trimmedShopName,
+            };
+          }
+
+          if (token) {
+            setAuthSession(token, user);
+          }
+        } catch {
+          // Keep session and redirect to become-seller page so user can complete it
+          if (token) {
+            setAuthSession(token, user);
+          }
+          router.push("/dashboard/user/become-seller");
+          router.refresh();
+          return;
+        }
+      }
 
       if (user && (token || user.role)) {
         setAuthSession(token, user);

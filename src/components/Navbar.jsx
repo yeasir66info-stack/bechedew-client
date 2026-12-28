@@ -76,6 +76,14 @@ export default function AppNavbar() {
   const isApprovedSeller =
     user?.role === "seller" && user?.sellerStatus === "approved";
 
+  const roleLabel = (user?.role || "user").toUpperCase();
+  const roleBadgeClass =
+    user?.role === "admin"
+      ? "bg-purple-100 text-purple-700"
+      : user?.role === "seller"
+      ? "bg-amber-100 text-amber-800"
+      : "bg-[#0f766e]/10 text-[#0f766e]";
+
   return (
     <header className="sticky top-0 z-40 w-full border-b border-[#e5e2dc] bg-[#faf8f5]/95 backdrop-blur-md">
       <nav
@@ -124,6 +132,21 @@ export default function AppNavbar() {
                 </li>
               );
             })}
+
+            {user && (
+              <li>
+                <Link
+                  href={dashboardHref}
+                  className={`text-sm font-medium transition-colors ${
+                    pathname.startsWith("/dashboard")
+                      ? "font-semibold text-[#0f766e]"
+                      : "text-[#52605b] hover:text-[#14211d]"
+                  }`}
+                >
+                  Dashboard
+                </Link>
+              </li>
+            )}
           </ul>
         </div>
 
@@ -173,7 +196,24 @@ export default function AppNavbar() {
               </button>
 
               {isDropdownOpen && (
-                <div className="absolute right-0 mt-2 w-56 rounded-2xl border border-[#e5e2dc] bg-white p-1.5 shadow-lg">
+                <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-[#e5e2dc] bg-white p-1.5 shadow-lg">
+                  {/* Account & Role Header */}
+                  <div className="mb-1 border-b border-[#e5e2dc] px-3 py-2.5">
+                    <p className="truncate text-sm font-semibold text-[#14211d]">
+                      {user.name || "Account"}
+                    </p>
+                    {user.email && (
+                      <p className="truncate text-xs text-[#52605b]">
+                        {user.email}
+                      </p>
+                    )}
+                    <span
+                      className={`mt-1.5 inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${roleBadgeClass}`}
+                    >
+                      {roleLabel} Account
+                    </span>
+                  </div>
+
                   <Link
                     href={dashboardHref}
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#14211d] hover:bg-[#faf8f5]"
@@ -184,7 +224,7 @@ export default function AppNavbar() {
 
                   {isApprovedSeller && (
                     <Link
-                      href="/dashboard/seller/listings"
+                      href="/dashboard/seller"
                       className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#14211d] hover:bg-[#faf8f5]"
                     >
                       <Package className="h-4 w-4 text-[#0f766e]" />
@@ -195,21 +235,19 @@ export default function AppNavbar() {
                   <Link
                     href={
                       user.role === "seller"
-                        ? "/dashboard/seller/purchases"
+                        ? "/dashboard/seller/orders"
                         : "/dashboard/user/orders"
                     }
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#14211d] hover:bg-[#faf8f5]"
                   >
                     <ShoppingBag className="h-4 w-4 text-[#0f766e]" />
-                    My Orders
+                    {user.role === "seller" ? "Seller Orders" : "My Orders"}
                   </Link>
 
                   <Link
                     href={
                       user.role === "admin"
                         ? "/dashboard/admin"
-                        : user.role === "seller"
-                        ? "/dashboard/seller/profile"
                         : "/dashboard/user/profile"
                     }
                     className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm text-[#14211d] hover:bg-[#faf8f5]"
@@ -275,6 +313,13 @@ export default function AppNavbar() {
             </div>
           ) : (
             <div className="flex flex-col gap-1 border-t border-[#e5e2dc] pt-2">
+              <div className="px-2 py-1">
+                <span
+                  className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-[10px] font-semibold uppercase tracking-wide ${roleBadgeClass}`}
+                >
+                  {roleLabel} Account
+                </span>
+              </div>
               <Link
                 href={dashboardHref}
                 className="rounded-lg px-2 py-2 text-sm font-semibold text-[#0f766e]"
@@ -283,7 +328,7 @@ export default function AppNavbar() {
               </Link>
               {isApprovedSeller && (
                 <Link
-                  href="/dashboard/seller/listings"
+                  href="/dashboard/seller"
                   className="rounded-lg px-2 py-2 text-sm font-medium text-[#14211d]"
                 >
                   My Listings
